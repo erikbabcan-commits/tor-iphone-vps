@@ -1,0 +1,15 @@
+# Secrets & runtime files
+.env
+secrets/
+*.pem
+*.key
+*.crt
+wg0.conf
+iphone-*.conf
+iphone-*.png
+
+# Logs & temporary state
+*.log
+.DS_Store
+tmp/
+dist/

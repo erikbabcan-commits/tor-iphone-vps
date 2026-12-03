@@ -1,0 +1,32 @@
+#!/bin/bash
+set -u
+
+unset SESSION_MANAGER
+unset DBUS_SESSION_BUS_ADDRESS
+
+# Nastav tmavé pozadie a spusti D-Bus session ak chýba
+xsetroot -solid "#0d0a14" >/dev/null 2>&1 || true
+
+# Spusti Openbox správcu okien na pozadí
+openbox --config-file /home/toruser/.config/openbox/rc.xml &
+OPENBOX_PID=$!
+
+sleep 1
+
+# Watchdog slučka: ak používateľ zavrie Tor Browser, automaticky sa spustí čistá relácia
+while kill -0 "${OPENBOX_PID}" 2>/dev/null; do
+    if [ "${TOR_EPHEMERAL_SESSION:-true}" = "true" ]; then
+        rm -rf /opt/tor-browser/Browser/TorBrowser/Data/Browser/profile.default/cache2 \
+               /opt/tor-browser/Browser/TorBrowser/Data/Browser/profile.default/startupCache || true
+    fi
+
+    /opt/tor-browser/Browser/start-tor-browser --detach >/tmp/tor-browser.log 2>&1 || true
+
+    # Čakaj kým firefox-real / Tor Browser proces beží
+    sleep 3
+    while pgrep -f "/opt/tor-browser/Browser/" >/dev/null 2>&1; do
+        sleep 2
+    done
+
+    sleep 1
+done

@@ -1,0 +1,44 @@
+services:
+  tor-browser:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        TOR_BROWSER_VERSION: ${TOR_BROWSER_VERSION:-16.0.3}
+        KASMVNC_VERSION: ${KASMVNC_VERSION:-1.5.2}
+    image: tor-iphone-vps:latest
+    container_name: tor-iphone-browser
+    restart: unless-stopped
+    shm_size: ${CONTAINER_SHM_SIZE:-1g}
+    mem_limit: ${CONTAINER_MEMORY:-2g}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # Predvolene viazané LEN na localhost alebo IP tunela (nikdy 0.0.0.0!)
+      - "${BIND_IP:-127.0.0.1}:${VNC_PORT:-6901}:6901"
+    environment:
+      VNC_USER: ${VNC_USER:-toruser}
+      VNC_PASSWORD: ${VNC_PASSWORD:?Nastav VNC_PASSWORD v .env (min. 6 znakov)}
+      VNC_RESOLUTION: ${VNC_RESOLUTION:-1170x2532}
+      VNC_DEPTH: ${VNC_DEPTH:-24}
+      VNC_PORT: 6901
+      TOR_EPHEMERAL_SESSION: ${TOR_EPHEMERAL_SESSION:-true}
+      TOR_AUTO_CONNECT: ${TOR_AUTO_CONNECT:-true}
+      TZ: ${TZ:-Europe/Bratislava}
+      # KasmVNC env overrides
+      KVNC_NETWORK_SSL_REQUIRE_SSL: ${VNC_SSL:-true}
+    volumes:
+      - tor_persistent_data:/data/tor-data
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=512m
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s
+
+volumes:
+  tor_persistent_data:
