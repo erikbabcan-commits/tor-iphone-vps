@@ -11,7 +11,7 @@ require_root_or_sudo
 
 info "Pripravujem VPS / Linux hostiteľa (${OS_ID}, ${ARCH})..."
 
-# 1. Inštalácia balíkov podľa distribúcie
+# 1. Inštalácia balíkov podľa distribúcie (plne neinteraktívne)
 if [ "${PKG_MGR}" = "dnf" ]; then
     info "Inštalujem balíky cez DNF (Fedora/RHEL)..."
     ${SUDO} dnf install -y \
@@ -29,8 +29,10 @@ if [ "${PKG_MGR}" = "dnf" ]; then
     ${SUDO} systemctl enable --now firewalld || true
 elif [ "${PKG_MGR}" = "apt" ]; then
     info "Inštalujem balíky cez APT (Ubuntu/Debian)..."
-    ${SUDO} apt-get update
-    ${SUDO} apt-get install -y \
+    export DEBIAN_FRONTEND=noninteractive
+    export NEEDRESTART_MODE=a
+    ${SUDO} env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update -qq
+    ${SUDO} env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq \
         curl \
         ca-certificates \
         gnupg \
@@ -43,17 +45,18 @@ elif [ "${PKG_MGR}" = "apt" ]; then
 
     if ! command -v docker >/dev/null 2>&1; then
         info "Inštalujem oficiálny Docker Engine + Compose plugin..."
-        curl -fsSL https://get.docker.com | ${SUDO} sh
+        curl -fsSL --retry 3 https://get.docker.com | ${SUDO} env DEBIAN_FRONTEND=noninteractive sh
     fi
 
-    if ! docker compose version >/dev/null 2>&1; then
-        ${SUDO} apt-get install -y docker-compose-plugin || true
+    if ! ${SUDO} docker compose version >/dev/null 2>&1; then
+        ${SUDO} env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq docker-compose-plugin || true
     fi
 
     ${SUDO} systemctl enable --now docker || true
-    if [ "$(id -u)" -ne 0 ] && id -nG "${USER}" | grep -qv docker; then
-        ${SUDO} usermod -aG docker "${USER}" || true
-        warn "Používateľ ${USER} bol pridaný do skupiny docker (pre aktívne zmeny sa prípadne znova prihlás)."
+    TARGET_USER="${SUDO_USER:-${USER:-}}"
+    if [ -n "${TARGET_USER}" ] && [ "${TARGET_USER}" != "root" ] && id -nG "${TARGET_USER}" 2>/dev/null | grep -qwv docker; then
+        ${SUDO} usermod -aG docker "${TARGET_USER}" || true
+        info "Používateľ ${TARGET_USER} bol pridaný do skupiny docker."
     fi
 else
     err "Nepodporovaná distribúcia: ${OS_ID}. Podporované sú Fedora, Ubuntu a Debian."
@@ -65,31 +68,43 @@ TOTAL_RAM_MB=$(awk '/MemTotal/ {printf "%.0f", $2/1024}' /proc/meminfo)
 TOTAL_SWAP_MB=$(awk '/SwapTotal/ {printf "%.0f", $2/1024}' /proc/meminfo)
 if [ "${TOTAL_RAM_MB}" -lt 3000 ] && [ "${TOTAL_SWAP_MB}" -lt 1024 ] && [ ! -f /swapfile ]; then
     info "Detekovaná malá RAM (${TOTAL_RAM_MB} MB) bez dostatočného swapu. Vytváram 2 GB /swapfile..."
-    ${SUDO} fallocate -l 2G /swapfile || ${SUDO} dd if=/dev/zero of=/swapfile bs=1M count=2048
-    ${SUDO} chmod 600 /swapfile
-    ${SUDO} mkswap /swapfile
-    ${SUDO} swapon /swapfile
-    if ! grep -q '^/swapfile ' /etc/fstab; then
-        echo '/swapfile none swap sw 0 0' | ${SUDO} tee -a /etc/fstab >/dev/null
+    if ( ${SUDO} fallocate -l 2G /swapfile 2>/dev/null || ${SUDO} dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none ) \
+        && ${SUDO} chmod 600 /swapfile \
+        && ${SUDO} mkswap /swapfile >/dev/null \
+        && ${SUDO} swapon /swapfile; then
+        if ! grep -q '^/swapfile ' /etc/fstab; then
+            echo '/swapfile none swap sw 0 0' | ${SUDO} tee -a /etc/fstab >/dev/null
+        fi
+        ok "2 GB swap aktivovaný."
+    else
+        ${SUDO} rm -f /swapfile || true
+        warn "Swap sa na tomto type VPS nepodarilo vytvoriť (napr. LXC/OpenVZ) – pokračujem bez neho."
     fi
-    ok "2 GB swap aktivovaný."
 fi
 
-# 3. Základný firewall (povoľ SSH, zakáž verejný prístup na VNC port 6901)
+# 3. Základný firewall (povoľ všetky aktívne SSH porty, zakáž verejný prístup na 6901)
+SSH_PORTS="$(detect_ssh_ports)"
 if [ "${FIREWALL_TYPE}" = "ufw" ]; then
-    info "Konfigurujem UFW firewall..."
+    info "Konfigurujem UFW firewall (SSH porty: ${SSH_PORTS})..."
     ${SUDO} ufw default deny incoming
     ${SUDO} ufw default allow outgoing
-    ${SUDO} ufw allow OpenSSH || ${SUDO} ufw allow 22/tcp
-    ${SUDO} ufw deny 6901/tcp || true
+    for port in ${SSH_PORTS}; do
+        ${SUDO} ufw allow "${port}/tcp" comment 'SSH'
+    done
+    ${SUDO} ufw deny 6901/tcp >/dev/null 2>&1 || true
     ${SUDO} ufw --force enable
-    ok "UFW firewall aktívny (SSH povolené, port 6901 z internetu blokovaný)."
+    ok "UFW firewall aktívny (SSH porty ${SSH_PORTS} povolené, port 6901 z internetu blokovaný)."
 elif [ "${FIREWALL_TYPE}" = "firewalld" ]; then
-    info "Konfigurujem firewalld..."
+    info "Konfigurujem firewalld (SSH porty: ${SSH_PORTS})..."
     ${SUDO} firewall-cmd --permanent --add-service=ssh >/dev/null 2>&1 || true
+    for port in ${SSH_PORTS}; do
+        if [ "${port}" != "22" ]; then
+            ${SUDO} firewall-cmd --permanent --add-port="${port}/tcp" >/dev/null 2>&1 || true
+        fi
+    done
     ${SUDO} firewall-cmd --permanent --remove-port=6901/tcp >/dev/null 2>&1 || true
     ${SUDO} firewall-cmd --reload >/dev/null 2>&1 || true
     ok "firewalld nakonfigurovaný (port 6901 nie je verejne otvorený)."
 fi
 
-ok "VPS bootstrap dokončený! Pokračuj skriptom ./scripts/02-setup-tunnel.sh"
+ok "VPS bootstrap dokončený!"

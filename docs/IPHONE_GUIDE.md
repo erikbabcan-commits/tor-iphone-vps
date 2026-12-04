@@ -24,6 +24,7 @@ Tento sprievodca ťa prevedie pripojením iPhonu k tvojmu VPS Tor Browseru.
 1. Na VPS spusti `./scripts/05-iphone-qr.sh`, aby si videl presnú URL adresu, používateľské meno a heslo.
 2. Naskenuj URL QR kód kamerou iPhonu (alebo zadaj URL ručne do **Safari**).
    - *Poznámka pre WireGuard / lokálne HTTPS:* Ak sa zobrazí varovanie o vlastnom certifikáte (*This Connection Is Not Private*), klepni na **Zobraziť podrobnosti** -> **Navštíviť túto webovú stránku**. Spojenie je stále 100 % šifrované WireGuardom aj TLS.
+   - *Voliteľný PWA režim bez varovania v WireGuarde:* Skript na VPS vygeneroval profil `secrets/tor-vps-ca.mobileconfig`. Ak si ho pošleš do iPhonu (AirDrop / Súbory), nainštaluješ v **Nastavenia -> Všeobecné -> VPN a správa zariadenia** a zapneš dôveru v **Nastavenia -> Všeobecné -> Informácie -> Nastavenia dôveryhodnosti certifikátov**, bude fungovať aj celoobrazovková ikona „Pridať na plochu“ bez akýchkoľvek TLS varovaní.
    - *Poznámka pre Tailscale Serve:* Certifikát je automaticky dôveryhodný (`*.ts.net`), žiadne varovanie sa nezobrazí.
 3. Zadaj **meno** (`toruser`) a vygenerované **heslo** z výstupu `./scripts/05-iphone-qr.sh`.
 4. **Tip pre celoobrazovkový režim (PWA):**

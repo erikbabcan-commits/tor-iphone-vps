@@ -72,7 +72,7 @@ RUN ARCH="$(dpkg --print-architecture)" \
         *) echo "Nepodporovaná architektúra: ${ARCH}" && exit 1 ;; \
        esac \
     && KVNC_DEB="kasmvncserver_debian_bookworm_${KASMVNC_VERSION}_${KVNC_ARCH}.deb" \
-    && curl -fsSL -o "/tmp/${KVNC_DEB}" \
+    && curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 15 -o "/tmp/${KVNC_DEB}" \
         "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/${KVNC_DEB}" \
     && apt-get update \
     && apt-get install -y --no-install-recommends "/tmp/${KVNC_DEB}" \
@@ -95,11 +95,11 @@ RUN ARCH="$(dpkg --print-architecture)" \
        esac \
     && TOR_TAR="tor-browser-${TOR_ARCH}-${TOR_BROWSER_VERSION}.tar.xz" \
     && TOR_URL="https://dist.torproject.org/torbrowser/${TOR_BROWSER_VERSION}/${TOR_TAR}" \
-    && curl -fsSL -o "/tmp/${TOR_TAR}" "${TOR_URL}" \
-    && curl -fsSL -o "/tmp/${TOR_TAR}.asc" "${TOR_URL}.asc" \
+    && curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 15 -o "/tmp/${TOR_TAR}" "${TOR_URL}" \
+    && curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 15 -o "/tmp/${TOR_TAR}.asc" "${TOR_URL}.asc" \
     && export GNUPGHOME="$(mktemp -d)" \
     && ( \
-        curl -fsSL "https://keys.openpgp.org/vks/v1/by-fingerprint/${TOR_GPG_FINGERPRINT}" | gpg --batch --import \
+        curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 15 "https://keys.openpgp.org/vks/v1/by-fingerprint/${TOR_GPG_FINGERPRINT}" | gpg --batch --import \
         || gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys "${TOR_GPG_FINGERPRINT}" \
     ) \
     && gpg --batch --status-fd 1 --verify "/tmp/${TOR_TAR}.asc" "/tmp/${TOR_TAR}" | tee /tmp/gpg-verify.log \

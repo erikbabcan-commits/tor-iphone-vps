@@ -2,12 +2,26 @@
 set -euo pipefail
 
 echo "=== Kontrola Tor Browser procesov ==="
+for _ in $(seq 1 10); do
+    if pgrep -f "/opt/tor-browser/Browser/" >/dev/null 2>&1; then
+        break
+    fi
+    sleep 2
+done
+
 if pgrep -f "/opt/tor-browser/Browser/" >/dev/null 2>&1; then
     echo "[OK] Tor Browser (Firefox) beží."
 else
     echo "[WARN] Tor Browser momentálne nebeží."
     exit 1
 fi
+
+for _ in $(seq 1 22); do
+    if ss -tln 2>/dev/null | grep -q ":9150 "; then
+        break
+    fi
+    sleep 2
+done
 
 if ss -tln 2>/dev/null | grep -q ":9150 "; then
     echo "[OK] Tor SOCKS5 proxy počúva na 127.0.0.1:9150."
@@ -26,5 +40,6 @@ if ss -tln 2>/dev/null | grep -q ":9150 "; then
     echo "[WARN] Nepodarilo sa overiť check.torproject.org/api/ip do časového limitu."
     exit 1
 else
-    echo "[INFO] Port 9150 ešte nepočúva (Tor sa práve pripája alebo čaká na Connect)."
+    echo "[WARN] Port 9150 ešte nepočúva (Tor sa práve pripája alebo čaká na Connect)."
+    exit 1
 fi

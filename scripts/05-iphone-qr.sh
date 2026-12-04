@@ -38,16 +38,26 @@ echo "  Režim tunela : ${TUNNEL_MODE}"
 echo "  URL adresa   : ${TARGET_URL}"
 echo "  Používateľ   : ${VNC_USER}"
 echo "  Heslo        : ${VNC_PASSWORD}"
+if [ -f "${PROJECT_ROOT}/secrets/tor-vps-ca.mobileconfig" ]; then
+    echo "  iOS CA profil: ${PROJECT_ROOT}/secrets/tor-vps-ca.mobileconfig (voliteľné pre PWA)"
+fi
 echo "================================================================="
 echo ""
 
 if command -v qrencode >/dev/null 2>&1; then
-    echo "=== QR kód pre otvorenie URL v Safari na iPhone ==="
+    echo "=== 1. QR kód pre otvorenie URL v Safari na iPhone ==="
     qrencode -t ansiutf8 "${TARGET_URL}"
 fi
 
-if [ "${TUNNEL_MODE}" = "wireguard" ] && [ -f "${PROJECT_ROOT}/secrets/iphone-wg.conf" ] && command -v qrencode >/dev/null 2>&1; then
+if [ "${TUNNEL_MODE}" = "wireguard" ] && [ -f "${PROJECT_ROOT}/secrets/iphone-wg.conf" ]; then
     echo ""
-    echo "=== QR kód pre WireGuard iOS aplikáciu ==="
-    qrencode -t ansiutf8 < "${PROJECT_ROOT}/secrets/iphone-wg.conf"
+    echo "=== 2. QR kód pre WireGuard iOS aplikáciu ==="
+    if command -v qrencode >/dev/null 2>&1; then
+        qrencode -t ansiutf8 < "${PROJECT_ROOT}/secrets/iphone-wg.conf"
+    else
+        cat "${PROJECT_ROOT}/secrets/iphone-wg.conf"
+    fi
+    if [ -f "${PROJECT_ROOT}/secrets/iphone-wg-qr.png" ]; then
+        info "PNG QR kód uložený v: ${PROJECT_ROOT}/secrets/iphone-wg-qr.png"
+    fi
 fi

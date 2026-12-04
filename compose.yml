@@ -9,6 +9,7 @@ services:
     image: tor-iphone-vps:latest
     container_name: tor-iphone-browser
     restart: unless-stopped
+    stop_grace_period: 20s
     shm_size: ${CONTAINER_SHM_SIZE:-1g}
     mem_limit: ${CONTAINER_MEMORY:-2g}
     security_opt:
@@ -21,7 +22,7 @@ services:
     environment:
       VNC_USER: ${VNC_USER:-toruser}
       VNC_PASSWORD: ${VNC_PASSWORD:?Nastav VNC_PASSWORD v .env (min. 6 znakov)}
-      VNC_RESOLUTION: ${VNC_RESOLUTION:-1170x2532}
+      VNC_RESOLUTION: ${VNC_RESOLUTION:-600x1280}
       VNC_DEPTH: ${VNC_DEPTH:-24}
       VNC_PORT: 6901
       TOR_EPHEMERAL_SESSION: ${TOR_EPHEMERAL_SESSION:-true}
@@ -31,6 +32,7 @@ services:
       KVNC_NETWORK_SSL_REQUIRE_SSL: ${VNC_SSL:-true}
     volumes:
       - tor_persistent_data:/data/tor-data
+      - ./secrets/tls:/etc/tor-tls:ro,Z
     tmpfs:
       - /tmp:rw,exec,nosuid,nodev,size=512m
     healthcheck:

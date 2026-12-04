@@ -1,7 +1,7 @@
 desktop:
   resolution:
-    width: 1170
-    height: 2532
+    width: 600
+    height: 1280
   allow_resize: true
   pixel_depth: 24
 

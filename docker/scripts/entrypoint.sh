@@ -3,7 +3,7 @@ set -euo pipefail
 
 VNC_USER="${VNC_USER:-toruser}"
 VNC_PASSWORD="${VNC_PASSWORD:-}"
-VNC_RESOLUTION="${VNC_RESOLUTION:-1170x2532}"
+VNC_RESOLUTION="${VNC_RESOLUTION:-600x1280}"
 VNC_DEPTH="${VNC_DEPTH:-24}"
 VNC_PORT="${VNC_PORT:-6901}"
 TOR_EPHEMERAL_SESSION="${TOR_EPHEMERAL_SESSION:-true}"
@@ -17,13 +17,20 @@ fi
 mkdir -p /home/toruser/.vnc /home/toruser/.config/openbox
 touch /home/toruser/.vnc/.de-was-selected
 
-# 1. Generovanie vlastného TLS certifikátu (HTTPS/WSS pre iOS Safari)
-if [ ! -f /home/toruser/.vnc/self.pem ] || [ ! -f /home/toruser/.vnc/self.key ]; then
-    echo "[INFO] Generujem TLS certifikát pre KasmVNC..."
+# 1. TLS certifikát (použi pripravený SAN certifikát zo secrets/tls ak existuje, inak self-signed so SAN)
+if [ -f /etc/tor-tls/server.pem ] && [ -f /etc/tor-tls/server.key ]; then
+    echo "[INFO] Používam pripravený SAN TLS certifikát z /etc/tor-tls..."
+    cp /etc/tor-tls/server.pem /home/toruser/.vnc/self.pem
+    cp /etc/tor-tls/server.key /home/toruser/.vnc/self.key
+    chmod 644 /home/toruser/.vnc/self.pem
+    chmod 600 /home/toruser/.vnc/self.key
+elif [ ! -f /home/toruser/.vnc/self.pem ] || [ ! -f /home/toruser/.vnc/self.key ]; then
+    echo "[INFO] Generujem SAN TLS certifikát pre KasmVNC..."
     openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
         -keyout /home/toruser/.vnc/self.key \
         -out /home/toruser/.vnc/self.pem \
-        -subj "/CN=tor-iphone-vps" >/dev/null 2>&1
+        -subj "/CN=tor-iphone-vps" \
+        -addext "subjectAltName=IP:127.0.0.1,IP:10.66.66.1,DNS:localhost,DNS:tor-iphone-vps" >/dev/null 2>&1
     chmod 600 /home/toruser/.vnc/self.key
     chmod 644 /home/toruser/.vnc/self.pem
 fi
@@ -76,10 +83,15 @@ mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix || true
 # Čisté ukončenie pri zastavení kontajnera
 cleanup() {
     echo "[INFO] Ukončujem KasmVNC a Tor Browser..."
-    vncserver -kill :1 >/dev/null 2>&1 || true
+    pkill -f "/home/toruser/.vnc/xstartup" >/dev/null 2>&1 || true
+    pkill -x openbox >/dev/null 2>&1 || true
     pkill -f "/opt/tor-browser/Browser/" >/dev/null 2>&1 || true
+    vncserver -kill :1 >/dev/null 2>&1 || true
+    if [ -n "${TAIL_PID:-}" ]; then
+        kill "${TAIL_PID}" >/dev/null 2>&1 || true
+    fi
     if [ "${TOR_EPHEMERAL_SESSION}" = "true" ]; then
-        rm -rf /dev/shm/tor-data || true
+        rm -rf /dev/shm/tor-data /tmp/tor-data || true
     fi
     exit 0
 }
